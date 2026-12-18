@@ -1,0 +1,769 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Immich Auto Stacker</title>
+<style>
+  :root {
+    --bg: #f6f7f9; --panel: #fff; --text: #1b1f24; --muted: #667085; --line: #e4e7ec;
+    --accent: #4250af; --accent-soft: #eef0fb; --ok: #12805c; --ok-soft: #e7f6f0;
+    --warn: #b54708; --warn-soft: #fff4e5; --bad: #c4320a; --bad-soft: #fdeceb; --chip: #f2f4f7;
+    --radius: 10px;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #0f1115; --panel: #171a21; --text: #e6e8ec; --muted: #98a2b3; --line: #2a2f3a;
+      --accent: #8b9cff; --accent-soft: #232a4d; --ok: #47cd89; --ok-soft: #12291f;
+      --warn: #fdb022; --warn-soft: #2e2311; --bad: #f97066; --bad-soft: #2f1615; --chip: #222733;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 14px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif; background: var(--bg); color: var(--text); }
+  button, input, select { font: inherit; color: inherit; }
+  a { color: var(--accent); }
+  header { position: sticky; top: 0; z-index: 10; background: var(--panel); border-bottom: 1px solid var(--line); }
+  .bar { max-width: 1280px; margin: 0 auto; padding: 12px 20px; display: flex; gap: 16px; align-items: center; flex-wrap: wrap; }
+  .brand { font-weight: 650; font-size: 16px; display: flex; align-items: center; gap: 8px; }
+  .brand svg { color: var(--accent); }
+  .pills { display: flex; gap: 8px; flex-wrap: wrap; margin-left: auto; }
+  .pill { display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px; border-radius: 999px; background: var(--chip); color: var(--muted); font-size: 12.5px; white-space: nowrap; }
+  .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--muted); }
+  .dot.ok { background: var(--ok); } .dot.bad { background: var(--bad); } .dot.busy { background: var(--accent); animation: pulse 1s infinite; }
+  @keyframes pulse { 50% { opacity: .3; } }
+  nav { max-width: 1280px; margin: 0 auto; padding: 0 20px; display: flex; gap: 4px; }
+  nav button { background: none; border: 0; padding: 10px 12px; cursor: pointer; color: var(--muted); border-bottom: 2px solid transparent; }
+  nav button.active { color: var(--text); border-bottom-color: var(--accent); font-weight: 600; }
+  main { max-width: 1280px; margin: 0 auto; padding: 20px 20px 120px; }
+  .panel { background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); padding: 16px; }
+  .row { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; }
+  .muted { color: var(--muted); }
+  .small { font-size: 12.5px; }
+  .btn { border: 1px solid var(--line); background: var(--panel); padding: 7px 14px; border-radius: 8px; cursor: pointer; white-space: nowrap; }
+  .btn:hover:not(:disabled) { border-color: var(--muted); }
+  .btn.primary { background: var(--accent); border-color: var(--accent); color: #fff; font-weight: 600; }
+  @media (prefers-color-scheme: dark) { .btn.primary { color: #0f1115; } }
+  .btn.danger { color: var(--bad); }
+  .btn:disabled { opacity: .5; cursor: not-allowed; }
+  .btn.link { border: 0; background: none; padding: 4px 6px; color: var(--accent); }
+  input[type=number], input[type=text], select { border: 1px solid var(--line); background: var(--panel); border-radius: 8px; padding: 6px 10px; }
+  input[type=number] { width: 90px; }
+  .progress { height: 4px; background: var(--chip); border-radius: 2px; overflow: hidden; width: 160px; }
+  .progress > div { height: 100%; background: var(--accent); transition: width .3s; }
+
+  .cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 10px; margin: 16px 0; }
+  .card { background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); padding: 12px 14px; cursor: pointer; text-align: left; }
+  .card.active { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
+  .card .n { font-size: 24px; font-weight: 650; font-variant-numeric: tabular-nums; }
+  .card .l { color: var(--muted); font-size: 12.5px; }
+
+  .filters { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin-bottom: 12px; }
+  .seg { display: inline-flex; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; }
+  .seg button { border: 0; background: var(--panel); padding: 6px 12px; cursor: pointer; color: var(--muted); }
+  .seg button.active { background: var(--accent-soft); color: var(--accent); font-weight: 600; }
+
+  .group { background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); padding: 12px 14px; margin-bottom: 10px; display: grid; grid-template-columns: 24px 1fr; gap: 10px; }
+  .group.selected { border-color: var(--accent); }
+  .group.dim { opacity: .65; }
+  .group input[type=checkbox] { width: 17px; height: 17px; margin-top: 2px; accent-color: var(--accent); }
+  .ghead { display: flex; gap: 10px; align-items: baseline; flex-wrap: wrap; }
+  .gtitle { font-weight: 600; }
+  .badge { font-size: 11.5px; font-weight: 600; padding: 2px 8px; border-radius: 999px; text-transform: uppercase; letter-spacing: .03em; }
+  .b-create { background: var(--ok-soft); color: var(--ok); }
+  .b-replace { background: var(--warn-soft); color: var(--warn); }
+  .b-set_primary { background: var(--accent-soft); color: var(--accent); }
+  .b-noop, .b-ignored, .b-skip_existing { background: var(--chip); color: var(--muted); }
+  .gactions { margin-left: auto; display: flex; gap: 4px; }
+  .thumbs { display: flex; gap: 8px; margin-top: 10px; overflow-x: auto; padding-bottom: 4px; }
+  .thumb { flex: 0 0 auto; width: 128px; text-decoration: none; color: inherit; }
+  .thumb .img { position: relative; width: 128px; height: 96px; border-radius: 6px; overflow: hidden; background: var(--chip); border: 2px solid transparent; }
+  .thumb.primary .img { border-color: var(--accent); }
+  .thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
+  .thumb .tag { position: absolute; left: 4px; top: 4px; background: rgba(0,0,0,.65); color: #fff; font-size: 10.5px; font-weight: 600; padding: 1px 5px; border-radius: 4px; }
+  .thumb .star { position: absolute; right: 4px; top: 4px; background: var(--accent); color: #fff; font-size: 10.5px; padding: 1px 5px; border-radius: 4px; font-weight: 600; }
+  .thumb .cap { font-size: 11.5px; margin-top: 3px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .thumb .cap.m { color: var(--muted); }
+  .conflict { margin-top: 10px; padding: 8px 10px; border-radius: 8px; background: var(--warn-soft); color: var(--warn); font-size: 12.5px; }
+  .conflict ul { margin: 4px 0 0; padding-left: 18px; }
+  .empty { text-align: center; padding: 48px 20px; color: var(--muted); }
+  .empty h3 { color: var(--text); margin: 0 0 6px; }
+
+  .sticky { position: fixed; left: 0; right: 0; bottom: 0; background: var(--panel); border-top: 1px solid var(--line); z-index: 9; }
+  .sticky .bar { padding: 10px 20px; }
+
+  .settings { display: grid; grid-template-columns: repeat(auto-fit, minmax(380px, 1fr)); gap: 16px; }
+  .settings h3 { margin: 0 0 4px; font-size: 15px; }
+  .settings .desc { color: var(--muted); font-size: 12.5px; margin-bottom: 12px; }
+  .field { display: grid; grid-template-columns: 1fr auto; gap: 4px 12px; align-items: center; padding: 8px 0; border-top: 1px solid var(--line); }
+  .field label { font-weight: 500; }
+  .field .hint { grid-column: 1 / -1; color: var(--muted); font-size: 12px; }
+  .field input[type=text] { width: 160px; }
+  .switch { position: relative; width: 38px; height: 22px; }
+  .switch input { opacity: 0; width: 0; height: 0; }
+  .switch span { position: absolute; inset: 0; background: var(--line); border-radius: 999px; cursor: pointer; transition: .15s; }
+  .switch span::after { content: ""; position: absolute; left: 3px; top: 3px; width: 16px; height: 16px; border-radius: 50%; background: #fff; transition: .15s; }
+  .switch input:checked + span { background: var(--accent); }
+  .switch input:checked + span::after { transform: translateX(16px); }
+
+  table { width: 100%; border-collapse: collapse; }
+  th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { color: var(--muted); font-weight: 500; font-size: 12.5px; }
+  .err { color: var(--bad); font-size: 12.5px; white-space: pre-wrap; }
+  details summary { cursor: pointer; }
+
+  .modal-bg { position: fixed; inset: 0; background: rgba(0,0,0,.45); display: flex; align-items: center; justify-content: center; z-index: 50; padding: 20px; }
+  .modal { background: var(--panel); border-radius: 12px; padding: 20px; max-width: 520px; width: 100%; border: 1px solid var(--line); }
+  .modal h3 { margin: 0 0 10px; }
+  .modal ul { padding-left: 18px; }
+  .toast { position: fixed; right: 20px; bottom: 80px; background: var(--text); color: var(--bg); padding: 10px 14px; border-radius: 8px; z-index: 60; max-width: 420px; }
+  .toast.bad { background: var(--bad); color: #fff; }
+  .notice { padding: 10px 12px; border-radius: 8px; margin-bottom: 12px; font-size: 13px; }
+  .notice.warn { background: var(--warn-soft); color: var(--warn); }
+  .notice.bad { background: var(--bad-soft); color: var(--bad); }
+  .b-forced { background: var(--accent-soft); color: var(--accent); }
+  .um { border-top: 1px solid var(--line); padding: 12px 0 4px; display: grid; grid-template-columns: 24px 1fr; gap: 10px; }
+  .um:first-of-type { border-top: 0; }
+  .um input[type=checkbox] { accent-color: var(--accent); }
+  .um > input { width: 17px; height: 17px; margin-top: 2px; }
+  .thumb.excluded .img { opacity: .35; }
+  .incl { display: flex; align-items: center; gap: 4px; font-size: 11.5px; margin-top: 3px; cursor: pointer; }
+  .umbar { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+  h4.sec { margin: 20px 0 8px; font-size: 14px; }
+  [hidden] { display: none !important; }
+</style>
+</head>
+<body>
+<header>
+  <div class="bar">
+    <div class="brand">
+      <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M12 3 3 7.5l9 4.5 9-4.5L12 3Z"/><path d="m3 12 9 4.5 9-4.5"/><path d="m3 16.5 9 4.5 9-4.5"/></svg>
+      Immich Auto Stacker
+    </div>
+    <div class="pills">
+      <span class="pill" id="pill-conn"><span class="dot"></span><span>Connecting…</span></span>
+      <span class="pill" id="pill-sched"><span>Schedule off</span></span>
+      <span class="pill" id="pill-job" hidden><span class="dot busy"></span><span id="job-msg"></span><span class="progress"><div id="job-bar" style="width:0"></div></span></span>
+    </div>
+  </div>
+  <nav>
+    <button data-tab="review" class="active">Review</button>
+    <button data-tab="settings">Settings</button>
+    <button data-tab="history">History</button>
+    <button data-tab="ignored">Overrides</button>
+  </nav>
+</header>
+
+<main>
+  <!-- REVIEW -->
+  <section id="tab-review">
+    <div class="panel row">
+      <label class="row" style="gap:8px">Scan photos taken in the last
+        <input type="number" id="lookback" min="0" step="1"> days</label>
+      <span class="muted small">(0 = whole library)</span>
+      <button class="btn primary" id="scan-btn">Scan now</button>
+      <span class="muted small" id="plan-meta" style="margin-left:auto"></span>
+    </div>
+    <div id="plan-notices" style="margin-top:12px"></div>
+    <div class="cards" id="cards"></div>
+    <div class="filters" id="filters" hidden>
+      <div class="seg" id="kind-seg">
+        <button data-kind="all" class="active">All</button>
+        <button data-kind="bracket">Brackets</button>
+        <button data-kind="pair">RAW + JPEG</button>
+        <button data-kind="forced">Forced</button>
+      </div>
+      <label class="row small muted" style="gap:6px">Sort
+        <select id="sort">
+          <option value="newest">Newest first</option>
+          <option value="oldest">Oldest first</option>
+          <option value="size">Most photos</option>
+          <option value="action">By action</option>
+          <option value="kind">By type</option>
+          <option value="camera">By camera</option>
+          <option value="name">By filename</option>
+        </select></label>
+      <input type="text" id="search" placeholder="Filter by filename…" style="width:220px">
+      <span class="muted small" id="shown-count"></span>
+    </div>
+    <div id="groups"></div>
+    <div id="more-wrap" style="text-align:center" hidden><button class="btn" id="more-btn">Show more</button></div>
+    <div id="unmatched" style="margin-top:20px"></div>
+  </section>
+
+  <!-- SETTINGS -->
+  <section id="tab-settings" hidden>
+    <div id="settings-form" class="settings"></div>
+    <div class="row" style="margin-top:16px">
+      <button class="btn primary" id="save-settings">Save settings</button>
+      <button class="btn" id="test-conn">Test Immich connection</button>
+      <span class="small muted" id="settings-msg"></span>
+    </div>
+  </section>
+
+  <!-- HISTORY -->
+  <section id="tab-history" hidden>
+    <div class="panel" style="padding:0"><table><thead><tr><th>When</th><th>Trigger</th><th>Job</th><th>Result</th><th>Duration</th></tr></thead><tbody id="history-body"></tbody></table></div>
+  </section>
+
+  <!-- IGNORED -->
+  <section id="tab-ignored" hidden>
+    <h4 class="sec" style="margin-top:0">Forced stacks</h4>
+    <p class="muted small">Sequences you chose to stack even though they didn't match a bracket. They're kept together on every scan and by the schedule. Removing one here doesn't unstack it in Immich. It only stops the tool treating it as a stack.</p>
+    <div class="panel" style="padding:0"><table><thead><tr><th>Files</th><th>Taken</th><th>Forced</th><th></th></tr></thead><tbody id="forced-body"></tbody></table></div>
+    <h4 class="sec">Ignored groups</h4>
+    <p class="muted small">Groups you've ignored are never stacked, by hand or by the schedule.</p>
+    <div class="panel" style="padding:0"><table><thead><tr><th>Group</th><th>Files</th><th>Taken</th><th>Ignored</th><th></th></tr></thead><tbody id="ignored-body"></tbody></table></div>
+  </section>
+</main>
+
+<div class="sticky" id="selbar" hidden>
+  <div class="bar">
+    <strong id="sel-count">0 selected</strong>
+    <button class="btn link" id="sel-all">Select all that need action</button>
+    <button class="btn link" id="sel-none">Clear</button>
+    <span style="margin-left:auto"></span>
+    <button class="btn" id="ignore-sel">Ignore selected</button>
+    <button class="btn primary" id="apply-sel">Apply</button>
+  </div>
+</div>
+
+<div id="modal-root"></div>
+
+<script>
+const $ = (s, el = document) => el.querySelector(s);
+const $$ = (s, el = document) => [...el.querySelectorAll(s)];
+const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+
+const ACTION_LABEL = {
+  create: "New stack", replace: "Replace existing", set_primary: "Change cover",
+  noop: "Already stacked", ignored: "Ignored", skip_existing: "Conflicts (override off)",
+};
+const ACTIONABLE = ["create", "replace", "set_primary"];
+const PAGE = 60;
+
+const state = {
+  status: null, plan: null, settings: null, selected: new Set(),
+  filterAction: "actionable", filterKind: "all", search: "", limit: PAGE, wasBusy: false,
+  sort: localStorage.getItem("autostack.sort") || "newest",
+  umSelected: new Set(), umExcluded: new Map(),  // unmatched sequences picked for forcing / frames left out
+};
+
+async function api(path, opts = {}) {
+  const r = await fetch(path, { headers: { "Content-Type": "application/json" }, ...opts });
+  const text = await r.text();
+  const data = text ? JSON.parse(text) : null;
+  if (!r.ok) throw new Error(data?.detail || `HTTP ${r.status}`);
+  return data;
+}
+
+function toast(msg, bad = false) {
+  const el = document.createElement("div");
+  el.className = "toast" + (bad ? " bad" : "");
+  el.textContent = msg;
+  document.body.appendChild(el);
+  setTimeout(() => el.remove(), bad ? 7000 : 3500);
+}
+
+function fmtTime(iso, withDate = true) {
+  if (!iso) return "—";
+  const d = new Date(iso);
+  return withDate ? d.toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" })
+                  : d.toLocaleTimeString(undefined, { timeStyle: "short" });
+}
+function ago(iso) {
+  const s = (Date.now() - new Date(iso)) / 1000;
+  if (s < 60) return "just now";
+  if (s < 3600) return `${Math.round(s / 60)} min ago`;
+  if (s < 86400) return `${Math.round(s / 3600)} h ago`;
+  return fmtTime(iso);
+}
+
+// ---------------- tabs ----------------
+$$("nav button").forEach((b) => b.addEventListener("click", () => showTab(b.dataset.tab)));
+function showTab(tab) {
+  $$("nav button").forEach((b) => b.classList.toggle("active", b.dataset.tab === tab));
+  $$("main > section").forEach((s) => (s.hidden = s.id !== `tab-${tab}`));
+  $("#selbar").hidden = tab !== "review" || !state.plan;
+  if (tab === "history") loadHistory();
+  if (tab === "ignored") { loadForced(); loadIgnored(); }
+  if (tab === "settings") renderSettings();
+}
+
+// ---------------- status polling ----------------
+async function pollStatus() {
+  try {
+    const st = await api("/api/status");
+    state.status = st;
+    renderStatus();
+    if (state.wasBusy && !st.busy) {
+      await loadPlan();
+      const j = st.last_job;
+      if (j?.error) toast(j.error, true);
+      else if (j?.result) {
+        const r = j.result;
+        toast(`Done: ${r.created} created, ${r.replaced} replaced, ${r.primary_updated} cover changes` + (r.failed ? `, ${r.failed} failed` : ""), !!r.failed);
+      }
+      if (!$("#tab-history").hidden) loadHistory();
+    } else if (st.plan_id && st.plan_id !== state.plan?.id && !st.busy) {
+      await loadPlan(); // e.g. a scheduled scan produced a new plan
+    }
+    state.wasBusy = st.busy;
+  } catch (e) {
+    $("#pill-conn").innerHTML = `<span class="dot bad"></span><span>Auto stacker unreachable</span>`;
+  }
+  clearTimeout(pollTimer);
+  pollTimer = setTimeout(pollStatus, state.status?.busy ? 1000 : 10000);
+}
+let pollTimer;
+function pollStatusSoon() { clearTimeout(pollTimer); pollTimer = setTimeout(pollStatus, 300); }
+
+function renderStatus() {
+  const st = state.status;
+  const c = st.connection || {};
+  $("#pill-conn").innerHTML = c.ok
+    ? `<span class="dot ok"></span><span>Immich ${esc(c.version)}${c.user ? ` · ${esc(c.user)}` : ""}</span>`
+    : `<span class="dot bad"></span><span title="${esc(c.error)}">Immich not connected</span>`;
+  $("#pill-conn").title = c.ok ? "" : c.error || "";
+  const sc = st.schedule;
+  $("#pill-sched").innerHTML = sc.enabled
+    ? `<span>Every ${sc.interval_minutes} min · ${sc.mode === "execute" ? "auto-apply" : "preview only"} · next ${fmtTime(sc.next_run, false)}</span>`
+    : `<span>Schedule off</span>`;
+  const job = $("#pill-job");
+  job.hidden = !st.busy;
+  if (st.busy) {
+    $("#job-msg").textContent = st.status.message || st.status.phase;
+    const pct = st.status.total ? (100 * st.status.done) / st.status.total : 0;
+    $("#job-bar").parentElement.hidden = !st.status.total;
+    $("#job-bar").style.width = pct + "%";
+  }
+  $("#scan-btn").disabled = st.busy;
+  $("#apply-sel").disabled = st.busy || state.selected.size === 0;
+  $("#ignore-sel").disabled = st.busy || state.selected.size === 0;
+  updateUmBar();
+  renderNotices();
+}
+
+// ---------------- plan ----------------
+async function loadPlan() {
+  state.plan = await api("/api/plan");
+  const valid = new Set((state.plan?.groups || []).filter((g) => ACTIONABLE.includes(g.action)).map((g) => g.key));
+  state.selected = new Set([...state.selected].filter((k) => valid.has(k)));
+  state.limit = PAGE;
+  renderPlan();
+}
+
+function renderNotices() {
+  const st = state.status, out = [];
+  if (st && !st.connection?.ok) out.push(`<div class="notice bad">Cannot reach Immich: ${esc(st.connection?.error)}</div>`);
+  if (st?.plan_stale) out.push(`<div class="notice warn">Settings have changed since this scan. Scan again to see what the new settings would do.</div>`);
+  $("#plan-notices").innerHTML = out.join("");
+}
+
+function counts() {
+  const by = state.plan?.summary?.by_action || {};
+  return [
+    ["actionable", "Need action", state.plan?.summary?.actionable || 0],
+    ["create", "New stacks", by.create || 0],
+    ["replace", "Replace existing", by.replace || 0],
+    ["set_primary", "Change cover", by.set_primary || 0],
+    ["noop", "Already stacked", by.noop || 0],
+    ["skip_existing", "Conflicts (override off)", by.skip_existing || 0],
+    ["ignored", "Ignored", by.ignored || 0],
+    ["all", "All groups", state.plan?.summary?.total || 0],
+  ];
+}
+
+function filteredGroups() {
+  const q = state.search.trim().toLowerCase();
+  return (state.plan?.groups || []).filter((g) => {
+    if (state.filterAction === "actionable" && !ACTIONABLE.includes(g.action)) return false;
+    if (!["actionable", "all"].includes(state.filterAction) && g.action !== state.filterAction) return false;
+    if (state.filterKind !== "all" && g.kind !== state.filterKind) return false;
+    if (q && !g.assets.some((a) => a.name.toLowerCase().includes(q))) return false;
+    return true;
+  });
+}
+
+const ACTION_ORDER = { replace: 0, create: 1, set_primary: 2, skip_existing: 3, noop: 4, ignored: 5 };
+const KIND_ORDER = { forced: 0, bracket: 1, pair: 2 };
+function sortItems(items) {
+  const t = (x) => x.taken ? Date.parse(x.taken) : 0;
+  const name = (x) => (x.assets[0]?.name || "").toLowerCase();
+  const by = {
+    newest: (a, b) => t(b) - t(a),
+    oldest: (a, b) => t(a) - t(b),
+    size: (a, b) => b.assets.length - a.assets.length || t(b) - t(a),
+    action: (a, b) => (ACTION_ORDER[a.action] ?? 9) - (ACTION_ORDER[b.action] ?? 9) || t(b) - t(a),
+    kind: (a, b) => (KIND_ORDER[a.kind] ?? 9) - (KIND_ORDER[b.kind] ?? 9) || t(b) - t(a),
+    camera: (a, b) => (a.camera || "~").localeCompare(b.camera || "~") || t(b) - t(a),
+    name: (a, b) => name(a).localeCompare(name(b), undefined, { numeric: true }),
+  }[state.sort] || ((a, b) => t(b) - t(a));
+  return [...items].sort(by);
+}
+
+function renderPlan() {
+  const p = state.plan;
+  renderNotices();
+  $("#filters").hidden = !p;
+  $("#selbar").hidden = !p || $("#tab-review").hidden;
+  if (!p) {
+    $("#cards").innerHTML = "";
+    $("#plan-meta").textContent = "";
+    $("#groups").innerHTML = `<div class="empty"><h3>Nothing scanned yet</h3>Run a scan to see which photos would be stacked. Nothing changes in Immich until you apply.</div>`;
+    $("#more-wrap").hidden = true;
+    $("#unmatched").innerHTML = "";
+    updateSel();
+    return;
+  }
+  $("#plan-meta").textContent = `Scanned ${p.scanned.toLocaleString()} photos (${p.lookback_days ? `last ${p.lookback_days} days` : "whole library"}) · ${p.existing_stacks.toLocaleString()} existing stacks · ${p.trigger === "schedule" ? "scheduled scan" : "scanned"} ${ago(p.created_at)}`;
+  $("#cards").innerHTML = counts()
+    .filter(([k, , n]) => n > 0 || ["actionable", "all"].includes(k))
+    .map(([k, l, n]) => `<button class="card ${state.filterAction === k ? "active" : ""}" data-filter="${k}"><div class="n">${n.toLocaleString()}</div><div class="l">${l}</div></button>`)
+    .join("");
+  $$("#cards .card").forEach((c) => c.addEventListener("click", () => { state.filterAction = c.dataset.filter; state.limit = PAGE; renderPlan(); }));
+
+  const list = sortItems(filteredGroups());
+  $("#shown-count").textContent = `${list.length.toLocaleString()} group${list.length === 1 ? "" : "s"}`;
+  if (!list.length) {
+    $("#groups").innerHTML = `<div class="empty"><h3>${state.filterAction === "actionable" ? "Everything is already stacked" : "No groups here"}</h3>${state.filterAction === "actionable" ? "No changes are needed for the photos in this scan." : "Try another filter."}</div>`;
+  } else {
+    $("#groups").innerHTML = list.slice(0, state.limit).map(groupHtml).join("");
+  }
+  $("#more-wrap").hidden = list.length <= state.limit;
+  $("#more-btn").textContent = `Show more (${(list.length - state.limit).toLocaleString()} left)`;
+  renderUnmatched();
+  updateSel();
+}
+
+function thumbHtml(a, primaryId) {
+  const url = state.status?.immich_url ? `${state.status.immich_url}/photos/${a.id}` : "#";
+  const expo = [a.exposure && `${a.exposure}s`, a.f && `f/${a.f}`, a.iso && `ISO ${a.iso}`].filter(Boolean).join(" · ");
+  return `<a class="thumb ${a.id === primaryId ? "primary" : ""}" href="${esc(url)}" target="_blank" rel="noopener" title="${esc(a.name)}\n${esc(a.taken ? fmtTime(a.taken) : "")}\n${esc(expo)}">
+    <div class="img"><img loading="lazy" src="/api/thumb/${esc(a.id)}" alt=""><span class="tag">${esc(a.ext.toUpperCase())}</span>${a.id === primaryId ? '<span class="star">★ cover</span>' : ""}</div>
+    <div class="cap">${esc(a.name)}</div><div class="cap m">${esc(expo || "no exposure data")}</div></a>`;
+}
+
+function groupHtml(g) {
+  const actionable = ACTIONABLE.includes(g.action);
+  const sel = state.selected.has(g.key);
+  let conflict = "";
+  if (g.action === "replace") {
+    const lost = g.orphans.filter((o) => !o.restacked), moved = g.orphans.filter((o) => o.restacked);
+    conflict = `<div class="conflict">Removes ${g.conflicts.length} existing stack${g.conflicts.length > 1 ? "s" : ""} first.` +
+      (lost.length ? ` These photos will end up unstacked:<ul>${lost.map((o) => `<li>${esc(o.name)}</li>`).join("")}</ul>` : "") +
+      (moved.length ? `<div>${moved.length} other photo${moved.length > 1 ? "s" : ""} from ${g.conflicts.length > 1 ? "those stacks go" : "that stack goes"} into another group in this plan (${moved.map((o) => esc(o.name)).join(", ")}).</div>` : "") +
+      `</div>`;
+  } else if (g.action === "skip_existing") {
+    conflict = `<div class="conflict">Some of these photos are already in other stacks. Turn on "Override existing stacks" to replace them.</div>`;
+  }
+  return `<div class="group ${sel ? "selected" : ""} ${actionable ? "" : "dim"}" data-key="${g.key}">
+    <input type="checkbox" ${sel ? "checked" : ""} ${actionable ? "" : "disabled"} data-key="${g.key}" aria-label="Select group">
+    <div>
+      <div class="ghead">
+        <span class="gtitle">${esc(g.title)}</span>
+        <span class="badge b-${g.action}">${ACTION_LABEL[g.action] || g.action}</span>
+        ${g.kind === "forced" ? '<span class="badge b-forced">Forced</span>' : ""}
+        <span class="muted small">${esc(fmtTime(g.taken))} · ${esc(g.detail)}</span>
+        <span class="gactions">${g.kind === "forced"
+          ? `<button class="btn link" data-unforce="${g.forced_key}" title="Stop treating these photos as a forced stack">Remove forced stack</button>`
+          : g.action === "ignored"
+          ? `<button class="btn link" data-unignore="${g.key}">Stop ignoring</button>`
+          : `<button class="btn link" data-ignore="${g.key}">Ignore</button>`}</span>
+      </div>
+      <div class="thumbs">${g.assets.map((a) => thumbHtml(a, g.primary_id)).join("")}</div>
+      ${conflict}
+    </div></div>`;
+}
+
+function renderUnmatched() {
+  const u = sortItems((state.plan?.unmatched || []).map((r) => ({ ...r, kind: "unmatched" })));
+  const keys = new Set(u.map((r) => r.key));
+  state.umSelected = new Set([...state.umSelected].filter((k) => keys.has(k)));
+  if (!u.length) { $("#unmatched").innerHTML = ""; return; }
+  const sizes = esc((state.settings?.bracket_sizes || []).join(", "));
+  $("#unmatched").innerHTML = `<details class="panel" ${state.umOpen ? "open" : ""}><summary><strong>${u.length} sequence${u.length > 1 ? "s" : ""} didn't match a bracket</strong>
+    <span class="muted small"> These start like a bracket but don't fit a size (${sizes}) or the camera's order, so they won't be stacked unless you force them.</span></summary>
+    <div class="umbar" style="margin:12px 0 4px">
+      <button class="btn link" id="um-all">Select all</button><button class="btn link" id="um-none">Clear</button>
+      <span class="muted small">Untick frames to leave them out.</span>
+      <button class="btn primary" id="um-force" style="margin-left:auto">Force-stack selected</button>
+    </div>
+    ${u.slice(0, 200).map(umHtml).join("")}
+    ${u.length > 200 ? `<p class="muted small">…and ${u.length - 200} more. Narrow the scan window to see them.</p>` : ""}</details>`;
+  $("#unmatched details").addEventListener("toggle", (e) => (state.umOpen = e.target.open));
+  $("#um-all").onclick = () => { u.slice(0, 200).forEach((r) => state.umSelected.add(r.key)); renderUnmatched(); };
+  $("#um-none").onclick = () => { state.umSelected.clear(); renderUnmatched(); };
+  $("#um-force").onclick = forceSelected;
+  updateUmBar();
+}
+
+function umHtml(r) {
+  const ex = state.umExcluded.get(r.key) || new Set();
+  const sel = state.umSelected.has(r.key);
+  const n = r.assets.length - ex.size;
+  return `<div class="um" data-um="${r.key}">
+    <input type="checkbox" data-umsel="${r.key}" ${sel ? "checked" : ""} aria-label="Select sequence">
+    <div><div class="small"><strong>${r.count} ${esc(r.format)} frames</strong> · ${esc(fmtTime(r.taken))} · ${esc(r.camera || "unknown camera")}
+      ${ex.size ? `<span class="muted"> · ${n} of ${r.count} will be stacked</span>` : ""}</div>
+    <div class="thumbs">${r.assets.map((a) => `<div>${thumbHtml(a, null).replace('class="thumb ', `class="thumb ${ex.has(a.id) ? "excluded " : ""}`)}
+      <label class="incl"><input type="checkbox" data-umframe="${r.key}" data-id="${a.id}" ${ex.has(a.id) ? "" : "checked"}> include</label></div>`).join("")}</div></div></div>`;
+}
+
+function updateUmBar() {
+  const btn = $("#um-force");
+  if (!btn) return;
+  const n = state.umSelected.size;
+  btn.textContent = n ? `Force-stack ${n} sequence${n > 1 ? "s" : ""}` : "Force-stack selected";
+  btn.disabled = !n || state.status?.busy;
+}
+
+$("#unmatched").addEventListener("change", (e) => {
+  const sel = e.target.dataset.umsel, fr = e.target.dataset.umframe;
+  if (sel) { e.target.checked ? state.umSelected.add(sel) : state.umSelected.delete(sel); updateUmBar(); }
+  if (fr) {
+    const ex = state.umExcluded.get(fr) || new Set();
+    e.target.checked ? ex.delete(e.target.dataset.id) : ex.add(e.target.dataset.id);
+    state.umExcluded.set(fr, ex);
+    state.umSelected.add(fr);  // touching frames means you want this one
+    const r = state.plan.unmatched.find((x) => x.key === fr);
+    $(`[data-um="${fr}"]`).outerHTML = umHtml(r);
+    updateUmBar();
+  }
+});
+
+async function forceSelected() {
+  const chosen = state.plan.unmatched.filter((r) => state.umSelected.has(r.key));
+  const groups = chosen.map((r) => {
+    const ex = state.umExcluded.get(r.key) || new Set();
+    return r.assets.filter((a) => !ex.has(a.id)).map((a) => a.id);
+  });
+  const tooSmall = groups.filter((g) => g.length < 2).length;
+  if (tooSmall) return toast(`${tooSmall} sequence${tooSmall > 1 ? "s have" : " has"} fewer than 2 frames included`, true);
+  try {
+    const { keys } = await api("/api/force", { method: "POST", body: JSON.stringify({ groups }) });
+    state.umSelected.clear();
+    chosen.forEach((r) => state.umExcluded.delete(r.key));
+    await loadPlan();
+    // pre-select the new stacks so they can be applied straight away
+    state.plan.groups.filter((g) => keys.includes(g.forced_key) && ACTIONABLE.includes(g.action)).forEach((g) => state.selected.add(g.key));
+    state.filterAction = "actionable"; state.filterKind = "forced";
+    $$("#kind-seg button").forEach((x) => x.classList.toggle("active", x.dataset.kind === "forced"));
+    renderPlan();
+    window.scrollTo({ top: 0, behavior: "smooth" });
+    toast(`${keys.length} forced stack${keys.length > 1 ? "s" : ""} added and selected. Click Apply to stack ${keys.length > 1 ? "them" : "it"} in Immich.`);
+  } catch (e) { toast(e.message, true); }
+}
+
+async function unforce(keys) {
+  try {
+    await api("/api/unforce", { method: "POST", body: JSON.stringify({ keys }) });
+    await loadPlan();
+    toast("Removed. Those photos go back to normal detection. Anything already stacked in Immich stays stacked.");
+  } catch (e) { toast(e.message, true); }
+}
+
+// selection & actions
+$("#groups").addEventListener("change", (e) => {
+  const k = e.target.dataset.key;
+  if (!k) return;
+  e.target.checked ? state.selected.add(k) : state.selected.delete(k);
+  e.target.closest(".group").classList.toggle("selected", e.target.checked);
+  updateSel();
+});
+$("#groups").addEventListener("click", async (e) => {
+  const ig = e.target.dataset.ignore, un = e.target.dataset.unignore, uf = e.target.dataset.unforce;
+  if (ig || un) await setIgnored([ig || un], !!ig);
+  if (uf) await unforce([uf]);
+});
+$("#more-btn").addEventListener("click", () => { state.limit += PAGE; renderPlan(); });
+$("#sort").value = state.sort;
+$("#sort").addEventListener("change", (e) => {
+  state.sort = e.target.value; state.limit = PAGE;
+  localStorage.setItem("autostack.sort", state.sort);
+  renderPlan();
+});
+$$("#kind-seg button").forEach((b) => b.addEventListener("click", () => {
+  state.filterKind = b.dataset.kind; state.limit = PAGE;
+  $$("#kind-seg button").forEach((x) => x.classList.toggle("active", x === b));
+  renderPlan();
+}));
+let searchTimer;
+$("#search").addEventListener("input", (e) => { clearTimeout(searchTimer); searchTimer = setTimeout(() => { state.search = e.target.value; state.limit = PAGE; renderPlan(); }, 200); });
+
+function updateSel() {
+  const n = state.selected.size;
+  $("#sel-count").textContent = `${n.toLocaleString()} selected`;
+  $("#apply-sel").textContent = n ? `Apply ${n.toLocaleString()} group${n > 1 ? "s" : ""}…` : "Apply";
+  const busy = state.status?.busy;
+  $("#apply-sel").disabled = busy || !n;
+  $("#ignore-sel").disabled = busy || !n;
+}
+$("#sel-all").addEventListener("click", () => {
+  filteredGroups().filter((g) => ACTIONABLE.includes(g.action)).forEach((g) => state.selected.add(g.key));
+  renderPlan();
+});
+$("#sel-none").addEventListener("click", () => { state.selected.clear(); renderPlan(); });
+$("#ignore-sel").addEventListener("click", () => {
+  const forcedKeys = new Set(state.plan.groups.filter((g) => g.kind === "forced").map((g) => g.key));
+  const keys = [...state.selected].filter((k) => !forcedKeys.has(k));
+  const skipped = state.selected.size - keys.length;
+  if (skipped) toast(`${skipped} forced stack${skipped > 1 ? "s" : ""} left out. Use "Remove forced stack" to undo forcing.`, !keys.length);
+  if (keys.length) setIgnored(keys, true);
+});
+
+async function setIgnored(keys, ignore) {
+  try {
+    await api("/api/ignore", { method: "POST", body: JSON.stringify({ keys, ignore }) });
+    keys.forEach((k) => state.selected.delete(k));
+    await loadPlan();
+    toast(ignore ? `Ignored ${keys.length} group${keys.length > 1 ? "s" : ""}` : "No longer ignored");
+  } catch (e) { toast(e.message, true); }
+}
+
+$("#apply-sel").addEventListener("click", () => {
+  const groups = state.plan.groups.filter((g) => state.selected.has(g.key) && ACTIONABLE.includes(g.action));
+  const by = (a) => groups.filter((g) => g.action === a);
+  const replace = by("replace");
+  const removed = new Set(replace.flatMap((g) => g.conflicts.map((c) => c.stack_id)));
+  const lost = replace.flatMap((g) => g.orphans.filter((o) => !o.restacked || !state.selected.has(groupKeyOf(o.id))));
+  const brackets = groups.filter((g) => g.kind === "bracket").length, pairs = groups.length - brackets;
+  modal(`<h3>Apply ${groups.length.toLocaleString()} group${groups.length > 1 ? "s" : ""} to Immich?</h3>
+    <ul>
+      ${by("create").length ? `<li><strong>${by("create").length}</strong> new stacks</li>` : ""}
+      ${replace.length ? `<li><strong>${replace.length}</strong> stacks replace <strong>${removed.size}</strong> existing stack${removed.size > 1 ? "s" : ""}</li>` : ""}
+      ${by("set_primary").length ? `<li><strong>${by("set_primary").length}</strong> stacks get a new cover photo</li>` : ""}
+      ${lost.length ? `<li style="color:var(--warn)"><strong>${lost.length}</strong> photo${lost.length > 1 ? "s" : ""} from removed stacks will end up unstacked</li>` : ""}
+    </ul>
+    <p class="muted small">${brackets} bracket group${brackets === 1 ? "" : "s"}, ${pairs} RAW+JPEG pair${pairs === 1 ? "" : "s"}. No photos are deleted. Stacking only groups them, and you can unstack them in Immich.</p>`,
+    "Apply", async () => {
+      try {
+        await api("/api/execute", { method: "POST", body: JSON.stringify({ plan_id: state.plan.id, keys: groups.map((g) => g.key) }) });
+        state.selected.clear(); updateSel();
+        state.wasBusy = true; pollStatusSoon();
+      } catch (e) { toast(e.message, true); }
+    });
+});
+function groupKeyOf(assetId) {
+  return state.plan.groups.find((g) => g.assets.some((a) => a.id === assetId))?.key;
+}
+
+function modal(html, okLabel, onOk) {
+  const root = $("#modal-root");
+  root.innerHTML = `<div class="modal-bg"><div class="modal">${html}<div class="row" style="justify-content:flex-end;margin-top:16px"><button class="btn" data-x>Cancel</button><button class="btn primary" data-ok>${esc(okLabel)}</button></div></div></div>`;
+  const close = () => (root.innerHTML = "");
+  $("[data-x]", root).onclick = close;
+  $(".modal-bg", root).onclick = (e) => { if (e.target.classList.contains("modal-bg")) close(); };
+  $("[data-ok]", root).onclick = () => { close(); onOk(); };
+}
+
+$("#scan-btn").addEventListener("click", async () => {
+  try {
+    await api("/api/scan", { method: "POST", body: JSON.stringify({ lookback_days: $("#lookback").value }) });
+    state.wasBusy = true; pollStatusSoon();
+  } catch (e) { toast(e.message, true); }
+});
+
+// ---------------- settings ----------------
+const SETTINGS_SCHEMA = [
+  { title: "Schedule", desc: "Run automatically on a fixed interval.", fields: [
+    ["schedule_enabled", "bool", "Run on a schedule"],
+    ["schedule_interval_minutes", "int", "Every (minutes)"],
+    ["schedule_mode", ["execute", "Apply changes automatically", "preview", "Only scan (review here, then apply)"], "Scheduled runs"],
+    ["lookback_days", "int", "Scan window (days)", "Only photos taken in the last N days. 0 = whole library. Also the default for manual scans."],
+  ]},
+  { title: "What to stack", desc: "Brackets are found first. Any remaining RAW/JPEG twins become pairs.", fields: [
+    ["enable_brackets", "bool", "Stack exposure brackets", "RAW frames go into one stack and JPEG frames into another."],
+    ["enable_pairs", "bool", "Stack RAW + JPEG pairs"],
+    ["override_existing", "bool", "Override existing stacks", "Remove existing stacks that conflict with a detected group, then restack. Stacks that already match are left alone."],
+    ["raw_extensions", "list", "RAW extensions", "Comma separated, e.g. arw, dng"],
+    ["jpeg_extensions", "list", "JPEG extensions"],
+  ]},
+  { title: "Exposure brackets", desc: "Frames from the same camera, shot back to back by the camera's auto-bracketing.", fields: [
+    ["bracket_sizes", "list", "Bracket sizes", "Number of frames per bracket, e.g. 3, 5, 9"],
+    ["bracket_max_gap_seconds", "float", "Max seconds between frames"],
+    ["bracket_min_ev_spread", "float", "Min EV range", "Darkest to brightest frame, in stops"],
+    ["bracket_order", ["camera", "Camera bracketing order", "any", "Any order, evenly spaced"], "Frame order", "Camera order means base exposure first, then darker, brighter, darker still, brighter still. Photos that just happen to be taken close together almost never follow this."],
+    ["bracket_cameras", "list", "Only these cameras", "Comma separated, matched against make and model, e.g. ILCE-6600. Leave empty to allow any camera."],
+    ["bracket_require_same_focal_length", "bool", "Require same focal length"],
+    ["bracket_primary", ["middle", "Middle exposure", "first", "First frame shot"], "Cover photo"],
+  ]},
+  { title: "RAW + JPEG pairs", desc: "Files with the same name (e.g. DSC01234.ARW + DSC01234.JPG) taken at the same moment.", fields: [
+    ["pair_max_time_diff_seconds", "float", "Max time difference (seconds)"],
+    ["pair_primary", ["jpeg", "JPEG", "raw", "RAW"], "Cover photo"],
+  ]},
+];
+
+async function renderSettings() {
+  state.settings = await api("/api/settings");
+  const s = state.settings;
+  const locked = s._locked || {};
+  $("#settings-form").innerHTML = SETTINGS_SCHEMA.map((sec) => `<div class="panel"><h3>${sec.title}</h3><div class="desc">${sec.desc}</div>${sec.fields.map(([k, type, label, hint]) => {
+    let input;
+    if (locked[k]) hint = `<strong>Set by environment variable ${esc(locked[k])}</strong>${hint ? ". " + hint : ""}`;
+    if (type === "bool") input = `<label class="switch"><input type="checkbox" name="${k}" ${s[k] ? "checked" : ""}><span></span></label>`;
+    else if (Array.isArray(type)) {
+      const opts = []; for (let i = 0; i < type.length; i += 2) opts.push(`<option value="${type[i]}" ${s[k] === type[i] ? "selected" : ""}>${type[i + 1]}</option>`);
+      input = `<select name="${k}">${opts.join("")}</select>`;
+    } else if (type === "list") input = `<input type="text" name="${k}" value="${esc(s[k].join(", "))}">`;
+    else input = `<input type="number" name="${k}" value="${s[k]}" step="${type === "float" ? "0.1" : "1"}" min="0">`;
+    if (locked[k]) input = input.replace(/<(input|select)/, "<$1 disabled");
+    return `<div class="field"><label for="${k}">${label}</label>${input}${hint ? `<div class="hint">${hint}</div>` : ""}</div>`;
+  }).join("")}</div>`).join("");
+}
+
+$("#save-settings").addEventListener("click", async () => {
+  const body = {};
+  $$("#settings-form [name]").forEach((el) => { body[el.name] = el.type === "checkbox" ? el.checked : el.value; });
+  try {
+    state.settings = await api("/api/settings", { method: "PUT", body: JSON.stringify(body) });
+    $("#settings-msg").textContent = "Saved.";
+    $("#lookback").value = state.settings.lookback_days;
+    setTimeout(() => ($("#settings-msg").textContent = ""), 3000);
+    await loadPlan();
+    pollStatusSoon();
+  } catch (e) { $("#settings-msg").textContent = ""; toast(e.message, true); }
+});
+$("#test-conn").addEventListener("click", async () => {
+  const c = await api("/api/connection/test", { method: "POST" });
+  c.ok ? toast(`Connected to Immich ${c.version}${c.user ? ` as ${c.user}` : ""}`) : toast(c.error, true);
+  pollStatusSoon();
+});
+
+// ---------------- history / ignored ----------------
+async function loadHistory() {
+  const h = await api("/api/history");
+  $("#history-body").innerHTML = h.length ? h.map((e) => {
+    const parts = [];
+    if (e.plan) parts.push(`Found ${e.plan.total} groups (${e.plan.actionable} need action) in ${e.scanned?.toLocaleString()} photos`);
+    if (e.result) {
+      const r = e.result;
+      parts.push(`${r.created} created, ${r.replaced} replaced (${r.stacks_removed} old stacks removed), ${r.primary_updated} cover changes, ${r.unchanged} unchanged` + (r.skipped ? `, ${r.skipped} skipped` : "") + (r.failed ? `, <span class="err">${r.failed} failed</span>` : ""));
+    }
+    const errs = [e.error, ...(e.result?.errors || [])].filter(Boolean);
+    return `<tr><td>${esc(fmtTime(e.time))}</td><td>${esc(e.trigger)}</td><td>${esc(e.type)}</td><td>${parts.join("<br>")}${errs.length ? `<details><summary class="err">${errs.length} error${errs.length > 1 ? "s" : ""}</summary><div class="err">${errs.map(esc).join("\n")}</div></details>` : ""}</td><td>${e.duration_s}s</td></tr>`;
+  }).join("") : `<tr><td colspan="5" class="muted">No runs yet.</td></tr>`;
+}
+async function loadForced() {
+  const list = await api("/api/forced");
+  $("#forced-body").innerHTML = list.length ? list.map((f) => `<tr><td class="small">${f.names.map(esc).join(", ")}</td><td>${esc(fmtTime(f.taken))}</td><td>${esc(fmtTime(f.forced_at))}</td><td><button class="btn link" data-fk="${esc(f.key)}">Remove</button></td></tr>`).join("")
+    : `<tr><td colspan="4" class="muted">No forced stacks. Pick sequences under "didn't match a bracket" on the Review tab.</td></tr>`;
+  $$("#forced-body [data-fk]").forEach((b) => b.addEventListener("click", async () => { await unforce([b.dataset.fk]); loadForced(); }));
+}
+
+async function loadIgnored() {
+  const list = await api("/api/ignored");
+  $("#ignored-body").innerHTML = list.length ? list.map((i) => `<tr><td>${esc(i.title)}</td><td class="small">${i.names.map(esc).join(", ")}</td><td>${esc(fmtTime(i.taken))}</td><td>${esc(fmtTime(i.ignored_at))}</td><td><button class="btn link" data-k="${esc(i.key)}">Stop ignoring</button></td></tr>`).join("")
+    : `<tr><td colspan="5" class="muted">Nothing ignored.</td></tr>`;
+  $$("#ignored-body [data-k]").forEach((b) => b.addEventListener("click", async () => { await setIgnored([b.dataset.k], false); loadIgnored(); }));
+}
+
+// ---------------- boot ----------------
+(async () => {
+  state.settings = await api("/api/settings");
+  $("#lookback").value = state.settings.lookback_days;
+  await loadPlan();
+  pollStatus();
+})();
+</script>
+</body>
+</html>

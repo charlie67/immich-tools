@@ -1,0 +1,24 @@
+# Runs the published image. To build locally instead: docker compose up -d --build
+# If Immich runs in another compose project, either set IMMICH_URL to its address,
+# or add this service to Immich's compose file so http://immich-server:2283 resolves.
+services:
+  immich-autostack:
+    image: ghcr.io/charlie67/immich-tools:latest
+    build: .
+    container_name: immich_autostack
+    restart: unless-stopped
+    ports:
+      - "8765:8765"
+    # Every variable in .env is passed to the container (see .env.example for the full list).
+    # You can set them here under `environment:` instead, or in Portainer/Unraid etc.
+    env_file:
+      - path: .env
+        required: false
+    # environment:
+    #   IMMICH_URL: https://immich.example.com
+    #   IMMICH_API_KEY: your-key
+    #   SCHEDULE_ENABLED: "true"
+    #   SCHEDULE_INTERVAL_MINUTES: "60"
+    volumes:
+      # Persistent data: settings, ignore list, forced stacks, history, last scan
+      - ./data:/data
