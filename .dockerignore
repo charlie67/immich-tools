@@ -1,5 +1,6 @@
+.git
+.github
 .venv
 data
-tests
 .env
 **/__pycache__

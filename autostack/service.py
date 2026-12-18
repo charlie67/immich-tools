@@ -276,6 +276,7 @@ class Service:
     def unforce(self, keys: list[str]) -> None:
         for k in keys:
             self.forced.pop(k, None)
+            self.ignored.pop(k, None)  # an ignore on the forced group makes no sense once it's gone
         self._save_state()
         self.rebuild_plan()
 

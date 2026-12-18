@@ -38,6 +38,12 @@ class ForceTests(unittest.TestCase):
             self.svc.set_ignored([key], True)
         self.svc.set_ignored([key], False)  # un-ignoring is always allowed
 
+    def test_unforce_clears_matching_ignore(self):
+        key = self.svc.force([self.ids[:3]])[0]
+        self.svc.ignored[key] = {"title": "left over from before the guard"}
+        self.svc.unforce([key])
+        self.assertNotIn(key, self.svc.ignored)
+
     def test_force_validation(self):
         with self.assertRaises(ValueError):
             self.svc.force([self.ids[:1]])

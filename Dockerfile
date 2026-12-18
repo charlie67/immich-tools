@@ -1,4 +1,4 @@
-FROM python:3.13-slim
+FROM python:3.13-slim AS base
 
 WORKDIR /app
 ENV PYTHONUNBUFFERED=1 \
@@ -8,8 +8,15 @@ ENV PYTHONUNBUFFERED=1 \
 
 COPY requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt
-
 COPY autostack ./autostack
+
+# Test stage: `docker build --target test .` fails if any test fails. Not part of the final image.
+FROM base AS test
+COPY tests ./tests
+RUN python -m unittest discover -s tests -t . -v
+
+# Final image (default target)
+FROM base
 
 # Settings, ignore list, forced stacks, run history and the last scan live here
 VOLUME /data
