@@ -92,7 +92,7 @@ Runs that start like a bracket but don't fit are reported instead of guessed at.
 
 ## Releases
 
-Both workflows run on a **self-hosted runner with the label `docker`**. `.github/workflows/docker.yml` It runs the tests (inside a Docker build, so the runner needs no Python), then builds a multi-arch image and pushes it to `ghcr.io/<owner>/<repo>`:
+Both workflows run on a **self-hosted runner with the label `docker`**. `.github/workflows/docker.yml` runs the tests (inside a Docker build, so the runner needs no Python), then builds a multi-arch image and pushes it to `ghcr.io/<owner>/<repo>`:
 - **Every push to `main` is tagged automatically** by `.github/workflows/auto-tag.yml` with the next version: `v0.1.0`, `v0.1.1`, `v0.1.2`… Put `[minor]` or `[major]` in a commit message to bump that part instead (`v0.2.0`, `v1.0.0`), or push a tag like `v2.0.0` by hand to jump ahead. The image is then built for that tag as `:latest`, `:0.1.2`, `:0.1` and `:sha-<commit>`.
 - Pull requests are built and tested, not pushed.
 
