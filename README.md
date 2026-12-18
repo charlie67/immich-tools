@@ -92,10 +92,9 @@ Runs that start like a bracket but don't fit are reported instead of guessed at.
 
 ## Releases
 
-`.github/workflows/docker.yml` runs on a **self-hosted runner with the label `docker`**. It runs the tests (inside a Docker build, so the runner needs no Python), then builds a multi-arch image and pushes it to `ghcr.io/<owner>/<repo>`:
-- every push to `main` → `:latest` and `:sha-<commit>`
-- tags like `v1.2.3` → `:1.2.3` and `:1.2`
-- pull requests → built and tested, not pushed
+Both workflows run on a **self-hosted runner with the label `docker`**. `.github/workflows/docker.yml` It runs the tests (inside a Docker build, so the runner needs no Python), then builds a multi-arch image and pushes it to `ghcr.io/<owner>/<repo>`:
+- **Every push to `main` is tagged automatically** by `.github/workflows/auto-tag.yml` with the next version: `v0.1.0`, `v0.1.1`, `v0.1.2`… Put `[minor]` or `[major]` in a commit message to bump that part instead (`v0.2.0`, `v1.0.0`), or push a tag like `v2.0.0` by hand to jump ahead. The image is then built for that tag as `:latest`, `:0.1.2`, `:0.1` and `:sha-<commit>`.
+- Pull requests are built and tested, not pushed.
 
 Runner requirements: Linux with Docker that the runner user can use (for example, in the `docker` group). Docker must be able to start privileged containers, because building the arm64 image uses QEMU, which `docker/setup-qemu-action` installs. If the runner itself runs in a container, mount the host's Docker socket into it. Register it under **Settings → Actions → Runners → New self-hosted runner** and add the label `docker`. Pull requests from forks are skipped, so outside code never runs on your machine.
 

@@ -1,8 +1,9 @@
 name: Build and publish Docker image
 
+# Pushes to main are tagged by auto-tag.yml, which then starts this workflow on the new tag.
+# (Tags made by a workflow don't trigger `push: tags` themselves; ones you push by hand do.)
 on:
   push:
-    branches: [main]
     tags: ["v*"]
   pull_request:
   workflow_dispatch:
@@ -50,7 +51,7 @@ jobs:
         with:
           images: ghcr.io/${{ github.repository }}
           tags: |
-            type=raw,value=latest,enable={{is_default_branch}}
+            type=raw,value=latest,enable=${{ startsWith(github.ref, 'refs/tags/v') }}
             type=semver,pattern={{version}}
             type=semver,pattern={{major}}.{{minor}}
             type=sha
